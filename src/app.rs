@@ -172,6 +172,7 @@ pub enum Modal {
     Rerun(RerunForm),
     Edit(EditForm),
     ModelSelect(ModelSelectForm),
+    Notifications { focus_handle: gpui_kit::FocusHandle },
 }
 
 struct Fetched {
@@ -205,6 +206,8 @@ pub struct AppView {
     next_toast: u64,
     /// Expanded collapsible card sections, keyed as "{task_id}:{section}".
     pub expanded_cards: HashSet<String>,
+    /// Whether the projects/sessions sidebar is open on the Projects page.
+    pub sidebar_open: bool,
 }
 
 impl AppView {
@@ -231,6 +234,7 @@ impl AppView {
             toasts: Vec::new(),
             next_toast: 0,
             expanded_cards: HashSet::new(),
+            sidebar_open: false,
         };
         let _ = window;
         let initial_theme = this.config.theme.clone();
@@ -277,6 +281,11 @@ impl AppView {
     pub fn show_projects_page(&mut self, cx: &mut Context<Self>) {
         self.page = Page::Projects;
         self.refresh(cx);
+        cx.notify();
+    }
+
+    pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.sidebar_open = !self.sidebar_open;
         cx.notify();
     }
 

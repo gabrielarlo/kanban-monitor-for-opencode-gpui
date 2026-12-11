@@ -7,6 +7,7 @@ use crate::model::{Agent, Board, COLUMNS, Task, short_agent};
 use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _,
+    badge::Badge,
     button::{Button, ButtonVariants as _},
     empty::{Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle},
     h_flex,
@@ -26,7 +27,7 @@ impl Render for AppView {
         let toasts = self.render_toasts(cx);
         let (show_sidebar, main) = match self.page {
             Page::Projects => (
-                false,
+                self.sidebar_open,
                 v_flex()
                     .flex_1()
                     .min_w_0()
@@ -76,6 +77,7 @@ impl AppView {
             .unwrap_or_else(|| "no project".to_string());
         let dark = cx.theme().mode.is_dark();
         let on_board = self.page == Page::Board;
+        let notifications = self.notification_count();
         let context_label = if on_board {
             project_name
         } else {
@@ -122,63 +124,117 @@ impl AppView {
             )
             .child(div().flex_1())
             .child(h_flex().gap_1().items_center().child(live_dot(cx)))
-            .child(
-                icon_button("search", IconName::Search, "Search")
-                    .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx))),
-            )
-            .child(
-                icon_button("add", IconName::Plus, "Add task")
-                    .primary()
-                    .on_click(cx.listener(|this, _, window, cx| this.open_add(window, cx))),
-            )
-            .child(
-                icon_button("refresh", IconName::RefreshCw, "Refresh").on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.refresh(cx);
-                        cx.notify();
-                    },
-                )),
-            )
-            .child(
-                icon_button("specs", IconName::FileText, "Specs")
-                    .on_click(cx.listener(|this, _, window, cx| this.open_specs(window, cx))),
-            )
-            .child({
-                let label = if self.selected_model.is_empty() {
-                    "Select model".to_string()
-                } else {
-                    let m = &self.selected_model;
-                    if m.chars().count() > 28 {
-                        let mut s: String = m.chars().take(25).collect();
-                        s.push_str("...");
-                        s
-                    } else {
-                        m.clone()
-                    }
-                };
-                Button::new("model-selector")
-                    .label(label)
-                    .ghost()
-                    .small()
-                    .tooltip("Select model")
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.open_model_selector(window, cx)),
-                    )
-            })
-            .child(
-                icon_button("settings", IconName::Settings, "Settings")
-                    .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx))),
-            )
-            .child({
-                let theme_name = cx.theme().theme_name().to_string();
-                let icon = if dark { IconName::Sun } else { IconName::Moon };
-                icon_button(
-                    "theme",
-                    icon,
-                    format!("Theme: {theme_name} (click to cycle)"),
+            .when(!on_board, |this| {
+                this.child(
+                    icon_button("add-project-header", IconName::Plus, "Add project")
+                        .primary()
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_project_form(false, window, cx)
+                        })),
                 )
-                .on_click(cx.listener(|this, _, _, cx| this.cycle_theme(cx)))
+                .child(Badge::new().count(notifications).child(
+                    icon_button("notifications", IconName::Bell, "Notifications").on_click(
+                        cx.listener(|this, _, window, cx| {
+                            let focus_handle = cx.focus_handle();
+                            window.focus(&focus_handle, cx);
+                            this.modal = Modal::Notifications { focus_handle };
+                            cx.notify();
+                        }),
+                    ),
+                ))
+                .child(
+                    icon_button(
+                        "toggle-sessions",
+                        if self.sidebar_open {
+                            IconName::PanelLeftClose
+                        } else {
+                            IconName::PanelLeftOpen
+                        },
+                        if self.sidebar_open {
+                            "Hide sessions sidebar"
+                        } else {
+                            "Show sessions sidebar"
+                        },
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+                )
             })
+            .when(on_board, |this| {
+                this.child(
+                    icon_button("search", IconName::Search, "Search")
+                        .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx))),
+                )
+                .child(
+                    icon_button("add", IconName::Plus, "Add task")
+                        .primary()
+                        .on_click(cx.listener(|this, _, window, cx| this.open_add(window, cx))),
+                )
+                .child(
+                    icon_button("refresh", IconName::RefreshCw, "Refresh").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.refresh(cx);
+                            cx.notify();
+                        },
+                    )),
+                )
+                .child(
+                    icon_button("specs", IconName::FileText, "Specs")
+                        .on_click(cx.listener(|this, _, window, cx| this.open_specs(window, cx))),
+                )
+                .child({
+                    let label = if self.selected_model.is_empty() {
+                        "Select model".to_string()
+                    } else {
+                        let m = &self.selected_model;
+                        if m.chars().count() > 28 {
+                            let mut s: String = m.chars().take(25).collect();
+                            s.push_str("...");
+                            s
+                        } else {
+                            m.clone()
+                        }
+                    };
+                    Button::new("model-selector")
+                        .label(label)
+                        .ghost()
+                        .small()
+                        .tooltip("Select model")
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.open_model_selector(window, cx)),
+                        )
+                })
+                .child(
+                    icon_button("settings", IconName::Settings, "Settings").on_click(
+                        cx.listener(|this, _, window, cx| this.open_settings(window, cx)),
+                    ),
+                )
+                .child({
+                    let theme_name = cx.theme().theme_name().to_string();
+                    let icon = if dark { IconName::Sun } else { IconName::Moon };
+                    icon_button(
+                        "theme",
+                        icon,
+                        format!("Theme: {theme_name} (click to cycle)"),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.cycle_theme(cx)))
+                })
+            })
+    }
+
+    fn notification_count(&self) -> usize {
+        let questions: usize = self
+            .board
+            .as_ref()
+            .map(|board| {
+                board
+                    .tasks
+                    .iter()
+                    .filter(|task| !task.archived)
+                    .map(|task| task.open_questions())
+                    .sum()
+            })
+            .unwrap_or(0);
+        questions + usize::from(self.error.is_some())
     }
 
     fn status_bar(&mut self, _cx: &mut Context<Self>) -> impl IntoElement {
@@ -1120,6 +1176,9 @@ impl AppView {
             Modal::Rerun(form) => Some(self.rerun_modal(form, cx)),
             Modal::Edit(form) => Some(self.edit_modal(form, cx)),
             Modal::ModelSelect(form) => Some(self.model_select_modal(form, cx)),
+            Modal::Notifications { focus_handle } => {
+                Some(self.notifications_modal(focus_handle, cx))
+            }
         };
         self.modal = modal;
         element
@@ -2210,6 +2269,73 @@ impl AppView {
             &form.focus_handle,
             cx,
             600.,
+            content.into_any_element(),
+        )
+    }
+
+    fn notifications_modal(
+        &mut self,
+        focus: &gpui_kit::FocusHandle,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut items: Vec<AnyElement> = Vec::new();
+        if let Some(error) = self.error.clone() {
+            items.push(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().danger)
+                    .child(error.to_string())
+                    .into_any_element(),
+            );
+        }
+        if let Some(board) = &self.board {
+            for task in board.tasks.iter().filter(|task| !task.archived) {
+                for question in task.questions.iter().filter(|q| !q.answered) {
+                    items.push(
+                        v_flex()
+                            .gap_0p5()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(task.id.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(question.text.clone()),
+                            )
+                            .into_any_element(),
+                    );
+                }
+            }
+        }
+        if items.is_empty() {
+            items.push(
+                Empty::new()
+                    .header(EmptyHeader::new().title(EmptyTitle::new().child("No notifications")))
+                    .into_any_element(),
+            );
+        }
+        let content = v_flex()
+            .min_h_0()
+            .child(self.modal_header("Notifications", cx))
+            .child(
+                v_flex()
+                    .id("notifications-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .p_4()
+                    .gap_2()
+                    .children(items),
+            );
+        self.dialog(
+            "modal-notifications",
+            focus,
+            cx,
+            520.,
             content.into_any_element(),
         )
     }
